@@ -2,7 +2,7 @@
 
 Documento de referência para quem (pessoa ou agente de IA) vai alterar o código. Ele descreve o comportamento **verificado** do código e da suíte de testes em 2026-11-25, não apenas o que o [README](../../README.md) e a [arquitetura](../architecture.md) afirmam. Onde há divergência ou lacuna, ela aparece na [seção 8](#8-inventário-de-lacunas-e-oportunidades).
 
-Convenção de referências: `arquivo:linha` (links relativos a `docs/context/`). Os números de linha refletem o commit em que o documento foi escrito; se o código mudar, revalide-os.
+Convenção de referências: `arquivo:linha` (links relativos a `docs/context/`). Os números de linha refletem o commit `9bb2d8b` (conteúdo do código inalterado desde então); se o código mudar, revalide-os.
 
 ## Sumário
 
@@ -289,7 +289,7 @@ Linhas 53-91. Instala `-e . bandit pip-audit` (só dependências de runtime, 71)
 Linhas 93-161, com `security-events: write` (96-99).
 
 - **Roda sempre:** Trivy `fs` (`vuln,secret,misconfig`, severidade `CRITICAL,HIGH`, `ignore-unfixed`, **`exit-code: 1`**) na raiz do repositório e upload do SARIF (108-126).
-- **Nunca roda hoje:** *Build container image*, *Trivy Container Image scan* e *Upload Trivy Container SARIF* têm `hashFiles('Dockerfile') != ''` como condição (129, 133, 148). **Não existe `Dockerfile` no repositório**, logo esses três passos são sempre pulados. Só o passo de upload do artefato SARIF (154-160) roda de qualquer forma (`if-no-files-found: ignore`).
+- **Nunca roda hoje:** *Build container image* e *Trivy Container Image scan* têm `hashFiles('Dockerfile') != ''` como condição (129, 133). **Não existe `Dockerfile` no repositório**, logo esses dois passos são sempre pulados. O passo *Upload Trivy Container SARIF* (148) depende de `artifacts/trivy-container.sarif` existir (`always() && hashFiles('artifacts/trivy-container.sarif') != ''`); como o scan de imagem nunca roda, o SARIF nunca é gerado e o upload também é pulado na prática. Só o passo de upload do artefato SARIF (154-160) roda de qualquer forma (`if-no-files-found: ignore`).
 - A ação `aquasecurity/trivy-action` está fixada na tag `v0.36.0` (109, 135), não em um *digest*.
 
 Não há *job* de entrega, publicação, *release*, nem cache de dependências além do `cache: pip`.
@@ -304,7 +304,7 @@ Este inventário **só registra**; nada aqui foi corrigido. Categoria ∈ {débi
 | :--- | :--- | :--- | :--- | :--- |
 | `config.py` vazio (0 bytes) e `pydantic-settings` declarado mas nunca importado ([pyproject.toml:12](../../pyproject.toml)) | débito | baixo | baixo | `config.py`, `pyproject.toml` |
 | `Makefile` vazio (0 bytes); README e CI não oferecem atalhos de `test`/`run` | débito | baixo | baixo | `Makefile` |
-| Sem `Dockerfile`: 3 passos de container do `trivy-scan` ([ci.yml:129, 133, 148](../../.github/workflows/ci.yml)) nunca executam, e a aplicação não é distribuída como imagem | operação | médio | médio | `.github/workflows/ci.yml`, raiz do repo |
+| Sem `Dockerfile`: 2 passos de container do `trivy-scan` ([ci.yml:129, 133](../../.github/workflows/ci.yml)) nunca executam (e o upload do SARIF de container, [linha 148](../../.github/workflows/ci.yml), fica sem arquivo para enviar), e a aplicação não é distribuída como imagem | operação | médio | médio | `.github/workflows/ci.yml`, raiz do repo |
 | Criticidade única por execução ([main.py:54](../../src/vtx_vuln_triage/main.py)): relatório com vários ativos recebe o mesmo `CDE`/`CONNECTED`/`STANDARD` | funcionalidade | alto | médio | `main.py`, `policy/pci_engine.py`, `models.py` |
 | `FileCache` padrão `data/cache` e política `config/pci_policy.yaml` relativos ao CWD ([cache.py:12](../../src/vtx_vuln_triage/utils/cache.py), [main.py:24](../../src/vtx_vuln_triage/main.py)): rodar de outro diretório cria cache novo ou falha | robustez | médio | baixo | `utils/cache.py`, `main.py`, `policy/pci_engine.py` |
 | KEV cacheado como bloco único de 24 h sob `cisa_kev_catalog` ([cisa_kev.py:26, 52](../../src/vtx_vuln_triage/enrichers/cisa_kev.py)): sem revalidação condicional, entrada nova no KEV só aparece após o TTL | robustez | médio | médio | `enrichers/cisa_kev.py`, `utils/cache.py` |
