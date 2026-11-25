@@ -8,7 +8,7 @@ CLI em Python (`>=3.11`, Typer + Pydantic + httpx) que lê um relatório JSON do
 
 ## Invariantes (não quebre)
 
-1. **Prioridade e SLA são decididos só por [policy/pci_engine.py](src/vtx_vuln_triage/policy/pci_engine.py) mais [config/pci_policy.yaml](config/pci_policy.yaml)**, nunca pelo LLM. SLAs e thresholds vivem no YAML; não os copie para código ou docs.
+1. **Prioridade e SLA são decididos só por [policy/pci_engine.py](src/vtx_vuln_triage/policy/pci_engine.py) mais [config/pci_policy.yaml](config/pci_policy.yaml)**, nunca pelo LLM. SLAs e thresholds têm o YAML como fonte; não os copie para código (há cópias em docs e testes, veja Armadilhas).
 2. **`--offline` roda sem nenhuma chamada de rede** (KEV, EPSS e LLM).
 3. **Falha de KEV, EPSS ou LLM degrada sem interromper o pipeline.**
 4. **A saída do LLM é JSON validado e tem fallback determinístico.**
@@ -81,7 +81,10 @@ Detalhe por módulo: [seção 4 do contexto](docs/context/application-context.md
 - **Uma criticidade por execução** (`--criticality`), aplicada a todos os achados.
 - O padrão da **CLI é `CDE`**, mas o padrão do **engine é `STANDARD`**: não confunda ao chamar `evaluate` direto.
 - Sem `Dockerfile`, os passos de container do job `trivy-scan` da CI **nunca executam**.
-- **KEV fora do ar sem cache rebaixa `P0` para `P1` em silêncio** (sem log nem aviso no boletim); o mesmo vale para EPSS e LLM.
+- **KEV fora do ar sem cache rebaixa `P0` no máximo para `P1` em silêncio** (pode cair até `P2`/`P3`; sem log nem aviso no boletim); o mesmo vale para EPSS e LLM.
+- **O invariante 3 ainda tem furos conhecidos**: `IndexError`/`TypeError` no LLM, JSON de KEV/EPSS que não é objeto, envelope de cache que não é `dict` e `OSError` em `FileCache.set` não são capturados. Veja a [seção 8](docs/context/application-context.md#8-inventário-de-lacunas-e-oportunidades).
+- **KEV é cacheado como bloco único de 24 h** (chave `cisa_kev_catalog`): entrada nova no KEV só aparece após o TTL.
+- **SLAs e thresholds estão copiados** em [README.md](README.md) (linhas 150-153), [docs/compliance_mapping.md](docs/compliance_mapping.md) (19-22), [docs/architecture.md](docs/architecture.md) (36) e assertados em [tests/test_pci_engine.py](tests/test_pci_engine.py) (`sla_days` 2/7/30/90; entradas 9.8, 0.75, 7.8). Ao mudar o YAML, atualize todos.
 - O modelo do LLM (`gpt-4o-mini`) e o endpoint OpenAI são fixos no código.
 
 Inventário completo (impacto, esforço, módulos): [seção 8 do contexto](docs/context/application-context.md#8-inventário-de-lacunas-e-oportunidades). Este inventário só registra; não corrija lacunas sem pedido explícito.
@@ -89,8 +92,9 @@ Inventário completo (impacto, esforço, módulos): [seção 8 do contexto](docs
 ## Convenções
 
 - Documentação e mensagens ao usuário em **pt-BR**, no tom do README.
-- Modelos Pydantic v2 em [models.py](src/vtx_vuln_triage/models.py); `cve_id` é normalizado para `CVE-AAAA-NNNN` (GHSA é descartado).
-- Cache só via `FileCache`; clientes HTTP recebem `httpx.Client` injetável para permitir mock.
+- Modelos Pydantic v2 em [models.py](src/vtx_vuln_triage/models.py); `cve_id` passa por `strip().upper()` e deve começar com `CVE-` (não valida o formato; `CVE-foo` é aceito); GHSA é descartado.
+- Cache só via `FileCache`; `CisaKevClient` e `EpssClient` aceitam `http_client` injetável para mock; o `LlmAdvisor` ainda não (cria `httpx.Client` inline), e adicionar isso é pré-requisito para testar o caminho do LLM.
+- **Onde adicionar regras de política:** lógica em `PciPolicyEngine.evaluate` ([pci_engine.py](src/vtx_vuln_triage/policy/pci_engine.py)), valores em [config/pci_policy.yaml](config/pci_policy.yaml) e teste em [tests/test_pci_engine.py](tests/test_pci_engine.py).
 - Testes em [tests/](tests/) com `pytest`; fixture em [tests/fixtures/sample_trivy.json](tests/fixtures/sample_trivy.json).
 - CI ([.github/workflows/ci.yml](.github/workflows/ci.yml)): `quality-gate` (3.11/3.12), `appsec-scan` (Bandit e pip-audit quebram o build) e `trivy-scan`. Detalhes: [seção 7 do contexto](docs/context/application-context.md#7-cicd).
 - Relatórios reais de exemplo: [docs/evidence/](docs/evidence/legacy_nginx_1.23/triage_report.md).

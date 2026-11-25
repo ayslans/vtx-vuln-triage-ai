@@ -33,7 +33,7 @@ Vocabulário do domínio:
 | **EPSS** | Score FIRST (0 a 1) com a probabilidade de exploração nos próximos 30 dias, mais o *percentile*. |
 | **P0–P3** | Prioridade de remediação; SLA vem de [`config/pci_policy.yaml`](../../config/pci_policy.yaml). |
 
-A tabela de SLAs e os limiares **não** são duplicados aqui: a fonte única é o YAML (e a explicação em [compliance_mapping.md](../compliance_mapping.md)). As decisões arquiteturais (ADRs) estão em [architecture.md](../architecture.md).
+A tabela de SLAs e os limiares **não** são repetidos aqui; o YAML é a fonte usada pelo código. Existem, porém, cópias manuais em [README.md:150-153](../../README.md), [compliance_mapping.md:19-22](../compliance_mapping.md), [architecture.md:36](../architecture.md) e asserções em [test_pci_engine.py](../../tests/test_pci_engine.py) (`sla_days` 2/7/30/90 nas linhas 28, 39, 60, 62; entradas 9.8, 0.75, 7.8): ao mudar o YAML, atualize todas. As decisões arquiteturais (ADRs) estão em [architecture.md](../architecture.md).
 
 ---
 
@@ -69,7 +69,7 @@ Formato dos dados em cada estágio:
 | 7. Síntese | `list[TriageDecision]` | `ExecutiveSummary` | [llm_advisor.py:34-47](../../src/vtx_vuln_triage/reporting/llm_advisor.py) |
 | 8. Renderização | decisões + resumo + referências de compliance | `str` Markdown, gravado com `mkdir -p` do diretório pai | [main.py:59-67](../../src/vtx_vuln_triage/main.py), [markdown_renderer.py:9-78](../../src/vtx_vuln_triage/reporting/markdown_renderer.py) |
 
-O boletim tem quatro blocos: cabeçalho, `## 1. Resumo Executivo` (com ações imediatas), `## 2. Distribuição por Prioridade`, `## 3. Achados Priorizados` e, **somente se** o YAML trouxer `compliance_references`, `## 4. Mapeamento de Governança e Compliance` ([markdown_renderer.py:66-75](../../src/vtx_vuln_triage/reporting/markdown_renderer.py)). Exemplos reais de saída: [`docs/evidence/`](../evidence/legacy_nginx_1.23/triage_report.md).
+O boletim tem cinco blocos: cabeçalho, `## 1. Resumo Executivo` (com ações imediatas), `## 2. Distribuição por Prioridade`, `## 3. Achados Priorizados` e, **somente se** o YAML trouxer `compliance_references`, `## 4. Mapeamento de Governança e Compliance` ([markdown_renderer.py:66-75](../../src/vtx_vuln_triage/reporting/markdown_renderer.py)). Exemplos reais de saída: [`docs/evidence/`](../evidence/legacy_nginx_1.23/triage_report.md).
 
 ---
 
@@ -156,7 +156,7 @@ Cada item abaixo cita o código que o sustenta e, quando existe, o teste que o e
 
 - **Cache por CVE**, chave `epss_<CVE>` ([epss_client.py:34, 48](../../src/vtx_vuln_triage/enrichers/epss_client.py)); só vale se o payload for `dict` com `"epss"` (35). Teste: segunda chamada não consulta a rede ([test_enrichers.py:77-80](../../tests/test_enrichers.py)).
 - **Lotes:** `batch_size=50` por padrão, com os CVEs deduplicados e ordenados ([epss_client.py:19, 29, 43-45](../../src/vtx_vuln_triage/enrichers/epss_client.py)). Teste com `batch_size=1` gera 2 chamadas ([test_enrichers.py:77-78](../../tests/test_enrichers.py)).
-- **Degradação.** Falha HTTP ou JSON inválido em um lote retorna `{}` daquele lote, sem log e sem interromper os demais ([epss_client.py:62-63](../../src/vtx_vuln_triage/enrichers/epss_client.py)) **(sem teste)**. Itens com `epss`/`percentile` ausentes ou não numéricos são pulados individualmente (75-76) **(sem teste)**.
+- **Degradação.** Falha HTTP ou JSON inválido em um lote retorna `{}` daquele lote, sem log e sem interromper os demais ([epss_client.py:62-63](../../src/vtx_vuln_triage/enrichers/epss_client.py)) **(sem teste)**. Itens com `epss`/`percentile` ausentes ou não numéricos são pulados individualmente (75-76) **(sem teste)**. Se o payload ou um item de `data` não for um objeto, `payload.get` / `item.get` levantam `AttributeError`, não capturado (66-67) **(sem teste)**.
 - CVEs que a API **não devolve** não são cacheados (46-48), então são reconsultados a cada execução.
 - Timeout de 15 s ([epss_client.py:20](../../src/vtx_vuln_triage/enrichers/epss_client.py)).
 
@@ -175,7 +175,7 @@ Cada item abaixo cita o código que o sustenta e, quando existe, o teste que o e
 - **Quando o LLM é chamado:** só se `use_llm` e houver `api_key` ([llm_advisor.py:42](../../src/vtx_vuln_triage/reporting/llm_advisor.py)); chave vazia (`""`) é falsa e cai no fallback. `api_key` vem do argumento ou de `OPENAI_API_KEY` ([llm_advisor.py:29](../../src/vtx_vuln_triage/reporting/llm_advisor.py)).
 - **Efeito de `--offline`:** `run_pipeline` chama `summarize(..., use_llm=(use_llm and not offline))` ([main.py:57](../../src/vtx_vuln_triage/main.py)), então com `--offline` o LLM **nunca** é chamado, mesmo com a chave definida. A CLI não expõe `use_llm` (a chamada em [main.py:98-104](../../src/vtx_vuln_triage/main.py) não o passa): hoje o único jeito de evitar o LLM na CLI é `--offline` (que também desliga KEV e EPSS) ou não definir a chave.
 - **As 10 decisões enviadas:** `decisions[:10]` ([llm_advisor.py:62](../../src/vtx_vuln_triage/reporting/llm_advisor.py)); como a lista chega ordenada pelo motor, são as 10 mais urgentes. Campos enviados: `cve_id`, `package`, `priority`, `sla_days`, `in_cisa_kev`, `cvss`, `epss`, `fixed_version`, `pci_in_scope` (52-60). `title` e `description` **não** são enviados.
-- **Exceções capturadas:** `(httpx.HTTPError, KeyError, ValueError, ValidationError)` → `None` → fallback ([llm_advisor.py:97-98](../../src/vtx_vuln_triage/reporting/llm_advisor.py)). `json.JSONDecodeError` e `ValidationError` são subclasses de `ValueError`, então JSON inválido e campos fora do contrato são cobertos. **Não** são capturados `IndexError` (lista `choices` vazia) nem `TypeError` (resposta `parsed` que não é objeto, por exemplo uma lista) (90-93). Todo o ramo do LLM (linhas 43-45 e 50-98) **não tem teste**.
+- **Exceções capturadas:** `(httpx.HTTPError, KeyError, ValueError, ValidationError)` → `None` → fallback ([llm_advisor.py:97-98](../../src/vtx_vuln_triage/reporting/llm_advisor.py)). `json.JSONDecodeError` e `ValidationError` são subclasses de `ValueError`, então JSON inválido e campos fora do contrato são cobertos. **Não** são capturados `IndexError` (lista `choices` vazia) nem `TypeError` (resposta `parsed` que não é objeto, por exemplo uma lista) (90-93). Todo o ramo do LLM (linhas 43-45 e 50-98) **não tem teste**. Além disso, `LlmAdvisor` **não** tem parâmetro `http_client`: `_call_llm` cria `httpx.Client` inline ([llm_advisor.py:22-28, 87](../../src/vtx_vuln_triage/reporting/llm_advisor.py)), ao contrário de `CisaKevClient` e `EpssClient`; injetar um cliente (ou `MockTransport`) é pré-requisito para testar esse caminho sem rede.
 - **Sem retry, sem log** e sem distinção entre erro de rede e de formato; o chamador só vê que `generated_by` ficou `deterministic-fallback`.
 - **As 3 ações do fallback:** `decisions[:3]`, no formato `[Pn | SLA Xd] Tratar CVE no pacote ... (versão corrigida: ...)`, com "aplicar mitigação/controle compensatório" quando não há `fixed_version` ([llm_advisor.py:115-121](../../src/vtx_vuln_triage/reporting/llm_advisor.py)). O `overview` conta P0..P3 e quantos estão no KEV (101-113). Coberto de forma indireta pelo E2E offline; o ramo `kev_count += 1` (linha 106) não é exercitado, pois o E2E offline nunca tem KEV.
 - **Lista vazia:** resumo fixo "Nenhuma vulnerabilidade CVE válida..." ([llm_advisor.py:35-40](../../src/vtx_vuln_triage/reporting/llm_advisor.py)) **(sem teste)**.
@@ -191,7 +191,7 @@ Cada item abaixo cita o código que o sustenta e, quando existe, o teste que o e
 
 - Comando único `triage` (`--input/-i` obrigatório; `--output/-o` padrão `data/reports/triage_report.md`; `--criticality/-c` padrão `CDE`; `--policy/-p` padrão `config/pci_policy.yaml`; `--offline`) ([main.py:71-96](../../src/vtx_vuln_triage/main.py)). A criticidade é **uma por execução**: todos os achados do relatório recebem o mesmo valor ([main.py:54](../../src/vtx_vuln_triage/main.py)).
 - O diretório de saída é criado se não existir ([main.py:66](../../src/vtx_vuln_triage/main.py)).
-- A função `triage` e o `__main__` não são cobertos; os testes chamam `run_pipeline` direto (cobertura de `main.py` em 88%, linhas 98-105 e 109 fora).
+- A função `triage` e o `__main__` não são cobertos; os testes chamam `run_pipeline` direto (cobertura de `main.py` em 88%, linhas 35-36 (o ramo online), 98-105 e 109 fora).
 - Não há `[project.scripts]` no [pyproject.toml](../../pyproject.toml); a execução é por `python -m vtx_vuln_triage.main`.
 
 ---
@@ -290,7 +290,7 @@ Linhas 93-161, com `security-events: write` (96-99).
 
 - **Roda sempre:** Trivy `fs` (`vuln,secret,misconfig`, severidade `CRITICAL,HIGH`, `ignore-unfixed`, **`exit-code: 1`**) na raiz do repositório e upload do SARIF (108-126).
 - **Nunca roda hoje:** *Build container image* e *Trivy Container Image scan* têm `hashFiles('Dockerfile') != ''` como condição (129, 133). **Não existe `Dockerfile` no repositório**, logo esses dois passos são sempre pulados. O passo *Upload Trivy Container SARIF* (148) depende de `artifacts/trivy-container.sarif` existir (`always() && hashFiles('artifacts/trivy-container.sarif') != ''`); como o scan de imagem nunca roda, o SARIF nunca é gerado e o upload também é pulado na prática. Só o passo de upload do artefato SARIF (154-160) roda de qualquer forma (`if-no-files-found: ignore`).
-- A ação `aquasecurity/trivy-action` está fixada na tag `v0.36.0` (109, 135), não em um *digest*.
+- A ação `aquasecurity/trivy-action` está fixada na tag `v0.36.0` (109, 134), não em um *digest*.
 
 Não há *job* de entrega, publicação, *release*, nem cache de dependências além do `cache: pip`.
 
@@ -311,6 +311,8 @@ Este inventário **só registra**; nada aqui foi corrigido. Categoria ∈ {débi
 | Provedor e modelo de LLM fixos (`gpt-4o-mini`, URL OpenAI) sem env nem flag ([llm_advisor.py:25-26](../../src/vtx_vuln_triage/reporting/llm_advisor.py)); só OpenAI | IA | médio | médio | `reporting/llm_advisor.py`, `main.py` |
 | Falha silenciosa: KEV, EPSS e LLM retornam `{}`/`None` sem log ([cisa_kev.py:38-40](../../src/vtx_vuln_triage/enrichers/cisa_kev.py), [epss_client.py:62-63](../../src/vtx_vuln_triage/enrichers/epss_client.py), [llm_advisor.py:97-98](../../src/vtx_vuln_triage/reporting/llm_advisor.py)); KEV fora do ar rebaixa P0 sem aviso, e o boletim não indica o modo degradado | robustez | alto | baixo | `enrichers/`, `reporting/llm_advisor.py`, `reporting/markdown_renderer.py`, `main.py` |
 | Ramo do LLM sem teste (`llm_advisor.py` com 65%, linhas 43-45 e 50-98), sem teste do JSON inválido e da lista vazia | robustez | alto | médio | `reporting/llm_advisor.py`, `tests/` |
+| `LlmAdvisor` sem cliente HTTP injetável: `_call_llm` cria `httpx.Client` inline ([llm_advisor.py:22-28, 87](../../src/vtx_vuln_triage/reporting/llm_advisor.py)), então o ramo do LLM não pode ser testado com `MockTransport` sem alterar o código | robustez | médio | baixo | `reporting/llm_advisor.py`, `tests/` |
+| SLAs e thresholds copiados à mão em [README.md:150-153](../../README.md), [compliance_mapping.md:19-22](../compliance_mapping.md), [architecture.md:36](../architecture.md) e em asserções de [test_pci_engine.py](../../tests/test_pci_engine.py); mudar o YAML deixa docs e testes desatualizados | débito | médio | baixo | `config/pci_policy.yaml`, `docs/`, `tests/` |
 | `_call_llm` não captura `IndexError`/`TypeError` ([llm_advisor.py:90-93, 97](../../src/vtx_vuln_triage/reporting/llm_advisor.py)): resposta `choices: []` ou JSON que não é objeto derruba o pipeline em vez de usar o fallback | robustez | médio | baixo | `reporting/llm_advisor.py` |
 | `run_pipeline` testado só offline: não há E2E com KEV/EPSS simulados (P0 real) e a CLI `triage` não é testada (`main.py` 98-105, 109) | robustez | médio | médio | `main.py`, `tests/` |
 | Cobertura de `cache.py` sem TTL expirado e arquivo corrompido (29-30, 35); envelope que não é `dict` estoura `AttributeError` (32) | robustez | baixo | baixo | `utils/cache.py`, `tests/` |
