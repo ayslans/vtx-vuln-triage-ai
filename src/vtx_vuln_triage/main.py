@@ -15,6 +15,10 @@ from vtx_vuln_triage.policy.pci_engine import PciPolicyEngine
 from vtx_vuln_triage.reporting.json_exporter import export_triage_json
 from vtx_vuln_triage.reporting.llm_advisor import LlmAdvisor
 from vtx_vuln_triage.reporting.markdown_renderer import render_markdown_report
+from vtx_vuln_triage.reporting.oscal_exporter import (
+    export_oscal_assessment_results,
+    export_oscal_poam,
+)
 
 app = typer.Typer(
     help="CLI de triagem de vulnerabilidades (Trivy/SARIF + KEV + EPSS + PCI-DSS + IA)."
@@ -59,6 +63,8 @@ def run_pipeline(
     assets_path: Optional[str | Path] = None,
     asset_id: Optional[str] = None,
     json_output_path: Optional[str | Path] = None,
+    oscal_output_path: Optional[str | Path] = None,
+    poam_output_path: Optional[str | Path] = None,
     input_format: InputFormat | str = InputFormat.AUTO,
 ) -> list[TriageDecision]:
     raw_vulns = parse_security_report(input_path, input_format=input_format)
@@ -126,6 +132,19 @@ def run_pipeline(
             asset_warning=asset_warning,
         )
 
+    if oscal_output_path is not None:
+        export_oscal_assessment_results(
+            output_path=oscal_output_path,
+            decisions=decisions,
+            asset_id=asset_context.asset_id if asset_context else None,
+        )
+
+    if poam_output_path is not None:
+        export_oscal_poam(
+            output_path=poam_output_path,
+            decisions=decisions,
+        )
+
     return decisions
 
 
@@ -148,6 +167,16 @@ def triage(
         "--json-output",
         "-j",
         help="Caminho opcional do contrato JSON estruturado para Gestor de Casos e Dashboard",
+    ),
+    oscal_output: Optional[Path] = typer.Option(
+        None,
+        "--oscal-out",
+        help="Caminho opcional para exportar OSCAL assessment-results JSON",
+    ),
+    poam_output: Optional[Path] = typer.Option(
+        None,
+        "--poam-out",
+        help="Caminho opcional para exportar OSCAL plan-of-action-and-milestones JSON",
     ),
     input_format: InputFormat = typer.Option(
         InputFormat.AUTO,
@@ -193,11 +222,17 @@ def triage(
         assets_path=assets,
         asset_id=asset_id,
         json_output_path=json_output,
+        oscal_output_path=oscal_output,
+        poam_output_path=poam_output,
         input_format=input_format,
     )
     msg = f"[green]Triagem concluída:[/green] {len(decisions)} achados salvos em {output_file}"
     if json_output is not None:
         msg += f" (contrato JSON em {json_output})"
+    if oscal_output is not None:
+        msg += f" (OSCAL assessment-results em {oscal_output})"
+    if poam_output is not None:
+        msg += f" (OSCAL POA&M em {poam_output})"
     console.print(msg)
 
 
