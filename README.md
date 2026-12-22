@@ -1,37 +1,44 @@
-# vtx-vuln-triage-ai — Project Cookbook
+<div align="center">
+
+# vtx-vuln-triage-ai
+
+**Triagem e priorização de vulnerabilidades orientada a risco real para ambientes FinTech / PCI-DSS.**
 
 [![CI](https://github.com/ayslans/vtx-vuln-triage-ai/actions/workflows/ci.yml/badge.svg)](https://github.com/ayslans/vtx-vuln-triage-ai/actions/workflows/ci.yml)
-![Python 3.12+](https://img.shields.io/badge/python-3.12%2B-3133FF?style=flat)
-![Trivy + KEV/EPSS](https://img.shields.io/badge/Trivy-KEV%20%2B%20EPSS-B743FF?style=flat)
-![PCI-DSS](https://img.shields.io/badge/compliance-PCI--DSS-3133FF?style=flat)
-![Docker Non-Root](https://img.shields.io/badge/docker-non--root-2496ED?style=flat)
-[![License: MIT](https://img.shields.io/badge/License-MIT-3133FF?style=flat)](https://github.com/ayslans/vtx-vuln-triage-ai/blob/main/LICENSE)
+![Python](https://img.shields.io/badge/Python-3.11%2B-3776AB?logo=python&logoColor=white)
+![Trivy](https://img.shields.io/badge/Trivy-KEV_%2B_EPSS-B743FF)
+![Compliance](https://img.shields.io/badge/Compliance-PCI--DSS-3133FF)
+![Docker](https://img.shields.io/badge/Docker-usu%C3%A1rio_sem_privil%C3%A9gios-2496ED?logo=docker&logoColor=white)
 
-Pipeline automatizado de **triagem e priorização de vulnerabilidades orientada a risco real** para ambientes **FinTech / PCI-DSS**. Combina relatórios do **Trivy**, inteligência de ameaças (**CISA KEV** e **FIRST EPSS**), motor determinístico de políticas e síntese executiva estruturada com **IA (e fallback determinístico)**.
+</div>
 
 ---
 
 ## Sumário
 
-1. [Visão Geral e Arquitetura](#1-visão-geral-e-arquitetura)
-2. [Pré-requisitos e Setup](#2-pré-requisitos-e-setup)
-3. [Receitas Operacionais (Cookbook)](#3-receitas-operacionais-cookbook)
-4. [Estudo de Caso: Antes vs. Depois](#4-estudo-de-caso-antes-vs-depois)
-5. [Governança, SLAs e Compliance](#5-governança-slas-e-compliance)
-6. [Testes, Qualidade e Resiliência](#6-testes-qualidade-e-resiliência)
-7. [Estrutura do Repositório](#7-estrutura-do-repositório)
-8. [Troubleshooting Rápido](#8-troubleshooting-rápido)
-9. [Disclaimer](#9-disclaimer)
+- [Visão geral e arquitetura](#visão-geral-e-arquitetura)
+- [Começando](#começando)
+- [Receitas operacionais](#receitas-operacionais)
+- [Estudo de caso: antes e depois](#estudo-de-caso-antes-e-depois)
+- [Governança, SLAs e compliance](#governança-slas-e-compliance)
+- [Testes](#testes)
+- [Estrutura do repositório](#estrutura-do-repositório)
+- [Solução de problemas](#solução-de-problemas)
+- [Fluxo de contribuição](#fluxo-de-contribuição)
+- [Avisos](#avisos)
+- [Documentação](#documentação)
 
 ---
 
-## 1. Visão Geral e Arquitetura
+## Visão geral e arquitetura
+
+Combina relatórios em **Trivy JSON** ou **SARIF 2.1.0**, inteligência de ameaças (**CISA KEV** e **FIRST EPSS**), motor determinístico de políticas e síntese executiva estruturada com **IA**, com alternativa determinística.
 
 O sistema separa rigidamente **decisão de risco** (determinística e auditável) de **comunicação executiva** (assistida por IA), garantindo reprodutibilidade para auditorias **PCI-DSS**.
 
 ```mermaid
 flowchart LR
-    A[Trivy JSON] --> B[Parser<br/>Normalização & Deduplicação]
+    A[Trivy JSON ou SARIF] --> B[Parser<br/>Normalização & Deduplicação]
     B --> C[Threat Intel<br/>CISA KEV + FIRST EPSS<br/>Cache TTL 24h]
     C --> D[PCI Policy Engine<br/>Regras P0-P3 + SLA]
     D --> E[LLM Advisor<br/>JSON Estruturado / Fallback]
@@ -46,7 +53,7 @@ flowchart LR
 
 ---
 
-## 2. Pré-requisitos e Setup
+## Começando
 
 **Requisitos:** Python 3.11+, Docker + Docker Compose (para scans Trivy) e `python3-venv` (em ambientes Linux/WSL).
 
@@ -64,9 +71,9 @@ cp .env.example .env
 
 ---
 
-## 3. Receitas Operacionais (Cookbook)
+## Receitas operacionais
 
-### Receita 1 — Triagem 100% Offline (CI/CD e Ambientes Isolados)
+### Receita 1: Triagem 100% Offline (CI/CD e Ambientes Isolados)
 Executa sem chamadas externas (KEV, EPSS ou OpenAI), ideal para validação rápida em esteiras de build.
 
 ```bash
@@ -77,7 +84,7 @@ python -m vtx_vuln_triage.main \
   --offline
 ```
 
-### Receita 2 — Triagem com Threat Intelligence ao Vivo (KEV + EPSS)
+### Receita 2: Triagem com Threat Intelligence ao Vivo (KEV + EPSS)
 Consulta o catálogo CISA KEV e a API FIRST EPSS em lote, populando o cache local (`data/cache/`) por 24h.
 
 ```bash
@@ -87,11 +94,11 @@ python -m vtx_vuln_triage.main \
   --criticality CDE
 ```
 
-### Receita 3 — Scan Real de Container (Cenário Legado vs. Remediado)
+### Receita 3: Scan Real de Container (Cenário Legado vs. Remediado)
 Gera o JSON do Trivy via Docker Compose com cache persistente de banco de vulnerabilidades e executa a triagem completa.
 
 ```bash
-# Cenário Legado (nginx:1.23.0 — Debian 11)
+# Cenário Legado (nginx:1.23.0, Debian 11)
 docker compose --profile legacy up
 python -m vtx_vuln_triage.main \
   --input data/raw/legacy_nginx_1.23.json \
@@ -106,7 +113,7 @@ python -m vtx_vuln_triage.main \
   --criticality CDE
 ```
 
-### Receita 4 — Síntese Executiva com LLM (Opcional)
+### Receita 4: Síntese Executiva com LLM (Opcional)
 Quando `OPENAI_API_KEY` está definida no ambiente, o `LlmAdvisor` gera o resumo executivo em JSON estrito validado por Pydantic; se a chave estiver ausente ou a API falhar, aciona o fallback determinístico automaticamente.
 
 ```bash
@@ -117,7 +124,7 @@ python -m vtx_vuln_triage.main \
   --criticality CDE
 ```
 
-### Receita 5 — Customização de Política e Criticidade do Ativo
+### Receita 5: Customização de Política e Criticidade do Ativo
 Ajuste SLAs e thresholds em `config/pci_policy.yaml` sem alterar código, ou passe uma política alternativa via `--policy`:
 
 ```bash
@@ -130,7 +137,7 @@ python -m vtx_vuln_triage.main \
 
 ---
 
-## 4. Estudo de Caso: Antes vs. Depois
+## Estudo de caso: antes e depois
 
 Validação real em escopo **CDE (PCI-DSS)** comparando a migração estrutural de imagem base (`nginx:1.23.0` -> `nginx:1.27-alpine`):
 
@@ -148,7 +155,7 @@ Validação real em escopo **CDE (PCI-DSS)** comparando a migração estrutural 
 
 ---
 
-## 5. Governança, SLAs e Compliance
+## Governança, SLAs e compliance
 
 | Prioridade | Regra de Classificação | SLA | Framework Relacionado |
 | :---: | :--- | :---: | :--- |
@@ -161,7 +168,7 @@ Consulte a matriz completa em [`docs/compliance_mapping.md`](docs/compliance_map
 
 ---
 
-## 6. Testes, Qualidade e Resiliência
+## Testes
 
 A suíte automatizada (`pytest`) cobre validação de contratos, parser Trivy, mocks HTTP para CISA KEV/EPSS (incluindo cache e erro 503), motor determinístico PCI-DSS e execução *end-to-end*:
 
@@ -175,7 +182,7 @@ pytest --cov=vtx_vuln_triage --cov-report=term-missing
 
 ---
 
-## 7. Estrutura do Repositório
+## Estrutura do repositório
 
 ```text
 vtx-vuln-triage-ai/
@@ -186,7 +193,7 @@ vtx-vuln-triage-ai/
 │   └── evidence/                    # Relatórios versionados (Antes vs. Depois)
 ├── src/vtx_vuln_triage/
 │   ├── models.py                    # Contratos Pydantic v2
-│   ├── parsers/trivy_parser.py      # Normalização e deduplicação
+│   ├── parsers/                     # Trivy JSON e SARIF: normalização e deduplicação
 │   ├── enrichers/                   # Clientes CISA KEV e FIRST EPSS
 │   ├── policy/pci_engine.py         # Motor determinístico P0–P3
 │   ├── reporting/                   # LLM Advisor (fallback) e renderizador Markdown
@@ -199,7 +206,7 @@ vtx-vuln-triage-ai/
 
 ---
 
-## 8. Troubleshooting Rápido
+## Solução de problemas
 
 - **`ensurepip is not available` no Ubuntu/WSL:** instale o pacote `python3.<versão>-venv` (`sudo apt update && sudo apt install -y python3-venv`), remova `.venv` e recrie o ambiente.
 - **`.venv` criada no Windows usada no WSL:** ambientes virtuais não são intercambiáveis entre Windows e Linux; recrie a `.venv` dentro do WSL.
@@ -208,7 +215,16 @@ vtx-vuln-triage-ai/
 
 ---
 
-## 9. Disclaimer
+## Fluxo de contribuição
+
+1. Crie uma branch a partir de `main`.
+2. Abra um pull request com o que mudou, por quê e como foi verificado.
+
+O Dependabot propõe atualizações semanais de pacotes, imagem e actions. O PR-Agent comenta a revisão nos pull requests quando o secret `OPENAI_KEY` está cadastrado; quem tem acesso ao repositório pode pedir outra com o comentário `/review`.
+
+---
+
+## Avisos
 
 - **Finalidade Educacional e de Portfólio:** Este projeto foi desenvolvido para fins de estudo, demonstração técnica e automação defensiva (Blue Team / AppSec).
 - **Ausência de Garantia (*As-Is*):** O software é fornecido "como está", sem garantias expressas ou implícitas. Valide os resultados antes de aplicar decisões em ambientes produtivos.
@@ -218,7 +234,7 @@ vtx-vuln-triage-ai/
 
 ---
 
-## Documentação Complementar
+## Documentação
 
 - [Arquitetura e Decisões Técnicas (ADRs)](docs/architecture.md)
 - [Mapeamento de Compliance (PCI-DSS, NIST CSF e CIS Controls)](docs/compliance_mapping.md)
